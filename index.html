@@ -126,11 +126,35 @@ input,select,textarea{width:100%;padding:10px 11px;border:1px solid #cfd7e0;bord
 const state={token:'',user:null,events:[],sessions:[],ticketTypes:[],tickets:[],transactions:[],rate:{rate:0.92,source:'DEFAULT'},dashboard:null,cart:{},lastTickets:[]};
 const $=id=>document.getElementById(id);
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.remove('hidden');setTimeout(()=>t.classList.add('hidden'),2800)}
-function rpc(action,payload={}) {
- return new Promise((resolve,reject)=>{
-  if(!(window.google&&google.script&&google.script.run)){reject(new Error('正式後端未連線。請使用已部署的 Google Apps Script Web App 網址開啟 City Line；本系統已停用 Mock Mode。'));return}
-  google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(new Error(e.message||String(e)))).api(action,{...payload,token:state.token});
- });
+const API_URL = 'https://script.google.com/macros/s/AKfycbxL2vArpEG7w8xts3QEwQtCyuPINExcnpYEbSFP1ASUTGaOuwBw6SWb8pdx05Na0EztsQ/exec';
+
+async function rpc(action,payload={}) {
+ const requestBody = {
+  action: String(action || ''),
+  payload: {...payload, token: state.token}
+ };
+ let response;
+ try {
+  response = await fetch(API_URL, {
+   method: 'POST',
+   redirect: 'follow',
+   headers: {'Content-Type': 'text/plain;charset=utf-8'},
+   body: JSON.stringify(requestBody)
+  });
+ } catch (error) {
+  throw new Error('無法連接 City Line 後端。請確認 Apps Script 已部署為任何有權限的使用者可存取，並檢查網絡或瀏覽器 CORS 錯誤。');
+ }
+ const responseText = await response.text();
+ let result;
+ try {
+  result = JSON.parse(responseText);
+ } catch (error) {
+  throw new Error('後端回傳的內容不是有效 JSON。請檢查 Apps Script 部署版本及執行紀錄。');
+ }
+ if (!response.ok) {
+  throw new Error(result.error || ('後端 HTTP 錯誤：' + response.status));
+ }
+ return result;
 }
 async function login(){ $('loginError').textContent='';try{const r=await rpc('login',{username:$('username').value,password:$('password').value});if(!r.ok)throw Error(r.error);state.token=r.token;state.user=r.user;enterApp();await refreshData()}catch(e){$('loginError').textContent=e.message}}
 function enterApp(){$('loginView').classList.add('hidden');$('appView').classList.remove('hidden');$('userLabel').textContent=state.user.displayName+' · '+state.user.role}
